@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -85,10 +86,15 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getAuth,signInAnonymously,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,collection,addDoc,doc,updateDoc,deleteDoc,writeBatch,query,orderBy,limit,onSnapshot,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-/* ====== ISI BAGIAN INI ====== */
-const cfg={apiKey:"ISI",authDomain:"ISI",projectId:"ISI",appId:"ISI"};
-const ADMIN_EMAIL="emailadmin@gmail.com";
-/* ============================ */
+/* ====== KONFIGURASI FIREBASE ====== */
+const cfg={
+  apiKey:"AIzaSyCwoYLSqwDmRp_rOVlz2GKrL-_qtiFCuao",
+  authDomain:"chat-46bd7.firebaseapp.com",
+  projectId:"chat-46bd7",
+  appId:"1:915112058045:web:f361ba040a4adec724ebd4"
+};
+const ADMIN_EMAIL="akunbebas083826@gmail.com";
+/* ================================== */
 
 const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),col=collection(db,"comments");
 const $=id=>document.getElementById(id);
@@ -112,7 +118,11 @@ onAuthStateChanged(auth,u=>{
   $("nmrow").hidden=isAdmin||!!nama;
   dengar();render();
 });
-$("lf").onsubmit=async e=>{e.preventDefault();$("err").textContent="";mintaIzin();try{await signInWithEmailAndPassword(auth,$("em").value.trim(),$("pw").value)}catch(x){$("err").textContent="Email atau password salah"}};
+$("lf").onsubmit=async e=>{
+  e.preventDefault();$("err").textContent="";mintaIzin();
+  try{await signInWithEmailAndPassword(auth,$("em").value.trim(),$("pw").value)}
+  catch(x){$("err").textContent="Email atau password salah"}
+};
 $("lc").onclick=()=>{loginClosed=true;$("login").hidden=true};
 $("out").onclick=()=>signOut(auth);
 
@@ -205,9 +215,21 @@ $("f").onsubmit=async e=>{
   }
   i.value="";mintaIzin();
   try{
-    await addDoc(col,{uid:me.uid,name:isAdmin?"Admin":nama,text:text.slice(0,500),t:serverTimestamp(),admin:isAdmin,parent:isAdmin?replyTo:null,pin:false});
+    await addDoc(col,{
+      uid:me.uid,
+      name:isAdmin?"Admin":nama,
+      text:text.slice(0,500),
+      t:serverTimestamp(),
+      admin:isAdmin,
+      parent:isAdmin?replyTo:null,
+      pin:false
+    });
     lastSend=Date.now();replyTo=null;$("rb").hidden=true;
-    if(!isAdmin)fetch("/api/notify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:nama,text})}).catch(()=>{});
+    if(!isAdmin)fetch("/api/notify",{
+      method:"POST",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({name:nama,text})
+    }).catch(()=>{});
   }catch(x){i.value=text;toast("Gagal terkirim, coba lagi")}
 };
 </script>
