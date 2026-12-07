@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -31,8 +30,10 @@ header div{flex:1;min-width:0}header b{display:block;font-size:14px}header small
 .tag{font-size:9px;font-weight:900;letter-spacing:.6px;padding:2px 7px;border-radius:999px;background:var(--grad);color:#fff}
 .tag.pin{background:rgba(255,190,60,.18);color:#ffe29a;border:1px solid rgba(255,190,60,.5)}
 .tx{font-size:14.5px;line-height:1.45;margin-top:3px;word-break:break-word;white-space:pre-wrap}
+.mention{color:#8fb0ff;font-weight:700}
 .mt{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:var(--muted)}
 .mt button{background:none;border:0;color:var(--muted);font-weight:700;font-size:11.5px;cursor:pointer;padding:0}
+.more{display:block;margin-left:46px;background:none;border:0;color:#9db7ff;font-size:12px;font-weight:700;padding:2px 4px 8px;cursor:pointer}
 .note{text-align:center;color:var(--muted);font-size:13px;padding:30px 12px}
 .comp{border-radius:18px;padding:10px;margin-top:6px;display:grid;gap:8px}
 .comp input{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08);color:#fff;font-size:15px;outline:0}
@@ -99,7 +100,10 @@ const ADMIN_EMAIL="akunbebas083826@gmail.com";
 const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),col=collection(db,"comments");
 const $=id=>document.getElementById(id);
 const ADM=location.hash==="#admin";
+addEventListener("hashchange",()=>location.reload());
 let me=null,isAdmin=false,nama=localStorage.getItem("nama")||"",replyTo=null,data=[],first=true,listening=false,lastSend=0,loginClosed=false;
+const terbuka=new Set();   /* komentar yang balasannya dibuka semua */
+const tagNama=n=>"@"+String(n||"").replace(/\s+/g,"_");
 
 /* Toast + notifikasi (bunyi, judul tab, notifikasi browser) */
 let tt,ac,cnt=0;const T0=document.title;
@@ -134,10 +138,12 @@ function dengar(){
     if(!first)s.docChanges().forEach(c=>{
       if(c.type!=="added"||c.doc.metadata.hasPendingWrites)return;
       const m=c.doc.data();
-      if(isAdmin&&!m.admin)beri(m.name+": "+m.text);
-      else if(!isAdmin&&m.admin&&m.parent){
+      if(isAdmin){
+        if(!m.admin)beri(m.name+": "+m.text);
+      }else if(m.parent&&me&&m.uid!==me.uid){
         const p=data.find(x=>x.id===m.parent);
-        if(p&&me&&p.uid===me.uid){beri("Admin membalas komentarmu");toast("Admin membalas komentarmu 💬")}
+        const kena=(p&&p.uid===me.uid)||(nama&&String(m.text).startsWith(tagNama(nama)));
+        if(kena){beri((m.admin?"Admin":m.name)+" membalas komentarmu");toast((m.admin?"Admin":m.name)+" membalas komentarmu 💬")}
       }
     });
     first=false;render();
@@ -163,10 +169,14 @@ function item(c,isRep){
   const ns=document.createElement("span");ns.textContent=c.name||"Tamu";n.appendChild(ns);
   if(c.admin)n.appendChild(tag("ADMIN",""));
   if(c.pin&&!isRep)n.appendChild(tag("📌 DISEMATKAN","pin"));
-  const tx=document.createElement("div");tx.className="tx";tx.textContent=c.text;
+  const tx=document.createElement("div");tx.className="tx";
+  const txt=String(c.text||""),mm=/^@\S+/.exec(txt);
+  if(mm){const sp=document.createElement("span");sp.className="mention";sp.textContent=mm[0];tx.append(sp,document.createTextNode(txt.slice(mm[0].length)))}
+  else tx.textContent=txt;
   const m=document.createElement("div");m.className="mt";
   const tm=document.createElement("span");tm.textContent=waktu(c.t);m.appendChild(tm);
-  if(isAdmin&&!isRep){m.appendChild(tbl("Balas","reply",c.id));m.appendChild(tbl(c.pin?"Lepas pin":"Pin","pin",c.id))}
+  m.appendChild(tbl("Balas","reply",c.id));
+  if(isAdmin&&!isRep)m.appendChild(tbl(c.pin?"Lepas pin":"Pin","pin",c.id));
   if(isAdmin||(me&&c.uid===me.uid&&!c.admin))m.appendChild(tbl("Hapus","del",c.id));
   b.append(n,tx,m);d.append(av,b);return d;
 }
@@ -178,15 +188,32 @@ function render(){
   $("sub").textContent=(isAdmin?"Mode admin · ":"")+top.length+" komentar";
   L.textContent="";
   if(!top.length){const p=document.createElement("p");p.className="note";p.textContent="Belum ada komentar. Jadilah yang pertama! 👋";L.appendChild(p)}
-  top.forEach(c=>{L.appendChild(item(c,false));(rep[c.id]||[]).forEach(r=>L.appendChild(item(r,true)))});
+  top.forEach(c=>{
+    L.appendChild(item(c,false));
+    const rs=rep[c.id]||[];
+    const lim=(terbuka.has(c.id)||rs.length<=3)?rs.length:2;
+    rs.slice(0,lim).forEach(r=>L.appendChild(item(r,true)));
+    if(rs.length>lim){
+      const mb=document.createElement("button");mb.type="button";mb.className="more";
+      mb.dataset.a="more";mb.dataset.id=c.id;mb.textContent="Lihat "+(rs.length-lim)+" balasan lainnya";
+      L.appendChild(mb);
+    }
+  });
   L.scrollTop=st;
 }
 
-/* Tombol: balas, pin, hapus */
+/* Tombol: balas, pin, hapus, lihat balasan */
 $("list").onclick=async e=>{
   const b=e.target.closest("button[data-a]");if(!b)return;
   const id=b.dataset.id,a=b.dataset.a,c=data.find(x=>x.id===id);if(!c)return;
-  if(a==="reply"){replyTo=id;$("rbt").textContent="Membalas "+c.name;$("rb").hidden=false;$("txt").focus()}
+  if(a==="more"){terbuka.add(id);render();return}
+  if(a==="reply"){
+    replyTo=c.parent||c.id;                 /* balasan selalu menempel ke komentar utamanya */
+    $("rbt").textContent="Membalas "+(c.name||"Tamu");$("rb").hidden=false;
+    const ti=$("txt");
+    if(c.parent&&!ti.value)ti.value=tagNama(c.name)+" ";
+    ti.focus();
+  }
   if(a==="pin"){await updateDoc(doc(db,"comments",id),{pin:!c.pin}).catch(()=>toast("Gagal menyematkan"))}
   if(a==="del"){
     if(!confirm("Hapus komentar ini?"))return;
@@ -201,7 +228,7 @@ $("list").onclick=async e=>{
 };
 $("rbx").onclick=()=>{replyTo=null;$("rb").hidden=true};
 
-/* Kirim komentar */
+/* Kirim komentar / balasan (semua orang bisa membalas) */
 $("f").onsubmit=async e=>{
   e.preventDefault();
   const i=$("txt"),text=i.value.trim();if(!text||!me)return;
@@ -221,10 +248,12 @@ $("f").onsubmit=async e=>{
       text:text.slice(0,500),
       t:serverTimestamp(),
       admin:isAdmin,
-      parent:isAdmin?replyTo:null,
+      parent:replyTo||null,
       pin:false
     });
-    lastSend=Date.now();replyTo=null;$("rb").hidden=true;
+    lastSend=Date.now();
+    if(replyTo)terbuka.add(replyTo);
+    replyTo=null;$("rb").hidden=true;render();
     if(!isAdmin)fetch("/api/notify",{
       method:"POST",
       headers:{"content-type":"application/json"},
