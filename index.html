@@ -259,7 +259,7 @@ $("f").onsubmit=async e=>{
       headers:{"content-type":"application/json"},
       body:JSON.stringify({id:ref.id})
     }).catch(()=>{});
-  }catch(x){i.value=text;toast("Gagal terkirim, coba lagi")}
+  }catch(x){i.value=text;alert("Gagal terkirim. Kode error: "+((x&&x.code)||(x&&x.message)||"tidak diketahui"));console.error(x)}
 };
 </script>
 </body>
