@@ -1,0 +1,48 @@
+PENGATURAN NOTIFIKASI EMAIL BALASAN
+
+Fitur:
+- Pengunjung dapat mengisi email secara opsional saat mengirim komentar utama.
+- Alamat email disimpan pada koleksi privateEmails, terpisah dari komentar publik.
+- Saat admin membalas komentar, browser admin meminta API server mengirim email.
+- API memverifikasi Firebase ID token dan memastikan akun admin adalah akun terverifikasi.
+
+1. Gmail pengirim
+- Gunakan akun Gmail yang akan menjadi pengirim. Saat ini contoh konfigurasi memakai akun admin: akunbebas083836@gmail.com.
+- Aktifkan Verifikasi 2 Langkah di akun Google.
+- Buat App Password khusus aplikasi dari pengaturan Akun Google (jika opsi tersedia).
+- Gunakan App Password, BUKAN password login Gmail biasa.
+- Jangan kirim App Password ke siapa pun dan jangan masukkan ke index.html/GitHub.
+
+2. Firebase Service Account
+- Firebase Console > Project settings > Service accounts > Generate new private key.
+- Simpan JSON key dengan aman. Jangan commit file ini ke GitHub.
+- Di Vercel > Project > Settings > Environment Variables, tambahkan:
+  FIREBASE_SERVICE_ACCOUNT = seluruh isi JSON service account dalam satu nilai JSON.
+  GMAIL_USER = akunbebas083836@gmail.com
+  GMAIL_APP_PASSWORD = App Password Gmail (16 karakter; masukkan tanpa spasi).
+- Aktifkan untuk Production (dan Preview jika memang diperlukan). Redeploy setelah menambahkan env.
+- Service account memberikan hak akses tinggi ke project. Jangan pernah membagikan atau mengunggahnya ke repository.
+
+3. Firestore Rules
+- Buka firestore-email-rules-snippet.txt.
+- Gabungkan blok match /privateEmails/{commentId} ke dalam rules Firestore yang sudah ada.
+- Jangan menimpa rules komentar yang lama.
+- Pastikan rules lain tidak memberi akses publik ke privateEmails.
+
+4. Deploy
+- Upload index.html, api/reply-email.js, package.json dan file lain ke GitHub.
+- Vercel akan memasang dependency dari package.json saat build/deploy.
+- File storage.rules tetap perlu dipasang di Firebase Storage seperti panduan sebelumnya.
+
+5. Tes
+- Buka website sebagai pengunjung dan kirim komentar dengan email yang bisa diakses.
+- Login sebagai admin, lalu balas komentar tersebut.
+- Pastikan email pemberitahuan masuk. Periksa folder Spam jika tidak terlihat.
+- Komentar tanpa email tetap bisa dikirim, tetapi tidak menghasilkan email pemberitahuan.
+
+BATASAN DAN KEAMANAN
+- Alamat email tidak ditaruh di dokumen komentar publik; disimpan terpisah.
+- Hanya admin terverifikasi yang dapat memanggil endpoint pengiriman email.
+- Pengiriman email baru terjadi ketika admin membalas melalui website setelah deploy dan konfigurasi selesai.
+- Link email membuka website. Versi ini belum membuat fitur deep-link untuk otomatis menggulir ke komentar tertentu.
+- Ini belum menggantikan audit menyeluruh Firestore Security Rules, Storage Rules, atau API Telegram yang sudah ada.

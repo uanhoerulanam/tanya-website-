@@ -1,0 +1,9 @@
+{
+  "name": "tanya-website-anxero",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "nodemailer": "^6.10.0"
+  }
+}

@@ -42,6 +42,8 @@ header div{flex:1;min-width:0}header b{display:block;font-size:14px;font-weight:
 .comp input:focus,#login input:focus{border-color:#527fb4;box-shadow:0 0 0 2px rgba(105,169,255,.12)}
 .comp input::placeholder,#login input::placeholder{color:#778395}
 .send{display:flex;gap:8px}.send input{flex:1;min-width:0}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.filebtn,.adminbtn{border:1px solid var(--line);background:#151b25;color:#cbd5e1;border-radius:8px;padding:8px 10px;font-size:12px}.filehint{font-size:11px;color:var(--muted);min-width:0;overflow-wrap:anywhere}.media{display:block;max-width:100%;max-height:280px;border-radius:9px;margin-top:8px;border:1px solid var(--line)}.attachment-link{display:inline-block;margin-top:8px;color:#8fc2ff;overflow-wrap:anywhere;font-size:13px}.adminbtn{margin-left:auto}
+#file{display:none}
 .btn{padding:11px 16px;border:1px solid #477ebc;border-radius:9px;font-weight:700;font-size:13px;color:#fff;background:#285b91;white-space:nowrap}
 .btn:active{background:#214c79}
 .rb{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#d9bd83;padding:1px 3px}
@@ -62,7 +64,7 @@ header div{flex:1;min-width:0}header b{display:block;font-size:14px;font-weight:
   <header class="glass">
     <img src="logo.jpg" alt="">
     <div><b>Komentar & Request APK</b><small id="sub">Menghubungkan...</small></div>
-    <button id="out" class="ic" hidden aria-label="Keluar admin">⎋</button>
+    <button id="adminBtn" class="adminbtn" type="button">Mode admin</button><button id="out" class="ic" hidden aria-label="Keluar admin">Keluar</button>
   </header>
   <p class="warn">Komentar bisa dilihat semua orang. Jangan kirim password atau data pribadi.</p>
 
@@ -71,7 +73,9 @@ header div{flex:1;min-width:0}header b{display:block;font-size:14px;font-weight:
   <form id="f" class="glass comp">
     <div id="rb" class="rb" hidden><span id="rbt"></span><button type="button" id="rbx" aria-label="Batal balas">✕</button></div>
     <div id="nmrow" hidden><input id="nm" maxlength="30" placeholder="Nama kamu"></div>
-    <div class="send"><input id="txt" maxlength="500" placeholder="Tulis komentar / request APK..." autocomplete="off"><button class="btn">Kirim</button></div>
+    <div id="emailrow"><input id="email" type="email" maxlength="254" autocomplete="email" placeholder="Email untuk menerima pemberitahuan balasan (opsional)"></div>
+    <div class="send"><input id="txt" maxlength="500" placeholder="Tulis komentar atau request..." autocomplete="off"><button class="btn">Kirim</button></div>
+    <div class="tools"><label class="filebtn" for="file">Lampirkan foto/video</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"><span id="filehint" class="filehint">Foto maks. 10 MB · Video maks. 30 MB</span><button id="clearfile" class="filebtn" type="button" hidden>Hapus lampiran</button></div>
   </form>
 </div>
 
@@ -90,23 +94,25 @@ header div{flex:1;min-width:0}header b{display:block;font-size:14px;font-weight:
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import{getFirestore,collection,addDoc,doc,updateDoc,deleteDoc,writeBatch,query,orderBy,limit,onSnapshot,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import{getFirestore,collection,addDoc,doc,updateDoc,deleteDoc,writeBatch,query,orderBy,limit,onSnapshot,serverTimestamp,setDoc}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import{getStorage,ref as storageRef,uploadBytes,getDownloadURL}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ====== KONFIGURASI FIREBASE ====== */
 const cfg={
   apiKey:"AIzaSyCwoYLSqwDmRp_rOVlz2GKrL-_qtiFCuao",
   authDomain:"chat-46bd7.firebaseapp.com",
+  storageBucket:"chat-46bd7.firebasestorage.app",
   projectId:"chat-46bd7",
   appId:"1:915112058045:web:f361ba040a4adec724ebd4"
 };
 const ADMIN_EMAIL="akunbebas083826@gmail.com";
 /* ================================== */
 
-const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),col=collection(db,"comments");
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),storage=getStorage(app),col=collection(db,"comments");
 const $=id=>document.getElementById(id);
 const ADM=location.hash==="#admin";
 addEventListener("hashchange",()=>location.reload());
-let me=null,isAdmin=false,nama=localStorage.getItem("nama")||"",replyTo=null,data=[],first=true,listening=false,lastSend=0,loginClosed=false;
+let me=null,isAdmin=false,selectedFile=null,nama=localStorage.getItem("nama")||"",replyTo=null,data=[],first=true,listening=false,lastSend=0,loginClosed=false;
 const terbuka=new Set();   /* komentar yang balasannya dibuka semua */
 const tagNama=n=>"@"+String(n||"").replace(/\s+/g,"_");
 
@@ -123,8 +129,10 @@ onAuthStateChanged(auth,u=>{
   if(!u){signInAnonymously(auth).catch(()=>{$("sub").textContent="Chat belum aktif"});return}
   me=u;isAdmin=!!u.email&&u.email===ADMIN_EMAIL;
   $("out").hidden=!isAdmin;
+  $("adminBtn").textContent=isAdmin?"Mode admin aktif":"Mode admin";
   $("login").hidden=!(ADM&&!isAdmin&&!loginClosed);
   $("nmrow").hidden=isAdmin||!!nama;
+  $("emailrow").hidden=isAdmin||!!replyTo;
   dengar();render();
 });
 $("lf").onsubmit=async e=>{
@@ -134,6 +142,7 @@ $("lf").onsubmit=async e=>{
 };
 $("lc").onclick=()=>{loginClosed=true;$("login").hidden=true};
 $("out").onclick=()=>signOut(auth);
+$("adminBtn").onclick=()=>{if(isAdmin){toast("Kamu sedang dalam mode admin");return}$("login").hidden=false;loginClosed=false;$("em").focus()};
 
 /* Ambil komentar secara langsung (realtime) */
 function dengar(){
@@ -176,8 +185,17 @@ function item(c,isRep){
   if(c.pin&&!isRep)n.appendChild(tag("DISEMATKAN","pin"));
   const tx=document.createElement("div");tx.className="tx";
   const txt=String(c.text||""),mm=/^@\S+/.exec(txt);
-  if(mm){const sp=document.createElement("span");sp.className="mention";sp.textContent=mm[0];tx.append(sp,document.createTextNode(txt.slice(mm[0].length)))}
-  else tx.textContent=txt;
+  const isiAwal=mm?txt.slice(mm[0].length):txt;
+  if(mm){const sp=document.createElement("span");sp.className="mention";sp.textContent=mm[0];tx.appendChild(sp)}
+  const urlRe=/(https?:\/\/[^\s]+|www\.[^\s]+)/gi;let last=0,match;
+  while((match=urlRe.exec(isiAwal))){tx.appendChild(document.createTextNode(isiAwal.slice(last,match.index)));const a=document.createElement("a");a.className="attachment-link";a.href=match[0].startsWith("www.")?"https://"+match[0]:match[0];a.target="_blank";a.rel="noopener noreferrer";a.textContent=match[0];tx.appendChild(a);last=urlRe.lastIndex}
+  tx.appendChild(document.createTextNode(isiAwal.slice(last)));
+  if(c.attachment&&c.attachment.url){
+    const u=String(c.attachment.url),type=String(c.attachment.type||"");
+    if(type.startsWith("image/")){const im=document.createElement("img");im.className="media";im.src=u;im.alt="Lampiran foto";im.loading="lazy";tx.appendChild(im)}
+    else if(type.startsWith("video/")){const v=document.createElement("video");v.className="media";v.src=u;v.controls=true;v.preload="metadata";tx.appendChild(v)}
+    else {const a=document.createElement("a");a.className="attachment-link";a.href=u;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Buka lampiran";tx.appendChild(a)}
+  }
   const m=document.createElement("div");m.className="mt";
   const tm=document.createElement("span");tm.textContent=waktu(c.t);m.appendChild(tm);
   m.appendChild(tbl("Balas","reply",c.id));
@@ -214,6 +232,7 @@ $("list").onclick=async e=>{
   if(a==="more"){terbuka.add(id);render();return}
   if(a==="reply"){
     replyTo=c.parent||c.id;                 /* balasan selalu menempel ke komentar utamanya */
+    $("emailrow").hidden=true;
     $("rbt").textContent="Membalas "+(c.name||"Tamu");$("rb").hidden=false;
     const ti=$("txt");
     if(c.parent&&!ti.value)ti.value=tagNama(c.name)+" ";
@@ -231,40 +250,79 @@ $("list").onclick=async e=>{
     }catch(x){toast("Gagal menghapus")}
   }
 };
-$("rbx").onclick=()=>{replyTo=null;$("rb").hidden=true};
+$("rbx").onclick=()=>{replyTo=null;$("rb").hidden=true;$("emailrow").hidden=isAdmin};
+
+/* Lampiran foto dan video */
+$("file").onchange=()=>{
+  const f=$("file").files[0];selectedFile=f||null;
+  if(!f){$("filehint").textContent="Foto maks. 10 MB · Video maks. 30 MB";$("clearfile").hidden=true;return}
+  const image=f.type.startsWith("image/"),video=f.type.startsWith("video/");
+  const max=image?10*1024*1024:30*1024*1024;
+  if((!image&&!video)||f.size>max){toast("Format atau ukuran file tidak sesuai");$("file").value="";selectedFile=null;return}
+  $("filehint").textContent=f.name+" · "+(f.size/1024/1024).toFixed(1)+" MB";$("clearfile").hidden=false;
+};
+$("clearfile").onclick=()=>{$("file").value="";selectedFile=null;$("filehint").textContent="Foto maks. 10 MB · Video maks. 30 MB";$("clearfile").hidden=true};
 
 /* Kirim komentar / balasan (semua orang bisa membalas) */
 $("f").onsubmit=async e=>{
   e.preventDefault();
-  const i=$("txt"),text=i.value.trim();if(!text||!me)return;
+  const i=$("txt"),text=i.value.trim();if((!text&&!selectedFile)||!me)return;
+  const emailValue=(!isAdmin&&!replyTo)?$("email").value.trim().toLowerCase():"";
+  if(emailValue&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)){toast("Format email belum benar");$("email").focus();return}
   if(!isAdmin){
     if(!nama){
       const n=$("nm").value.trim();if(!n){$("nm").focus();toast("Isi nama dulu ya");return}
       nama=n.slice(0,30);localStorage.setItem("nama",nama);$("nmrow").hidden=true;
     }
-    if(/(https?:|www\.)/i.test(text)){toast("Link tidak boleh dikirim");return}
     const w=Date.now()-lastSend;if(w<15000){toast("Tunggu "+Math.ceil((15000-w)/1000)+" detik lagi");return}
   }
   i.value="";mintaIzin();
+  const kirim=$("f").querySelector("button.btn");kirim.disabled=true;kirim.textContent="Mengirim...";
   try{
+    let attachment=null;
+    if(selectedFile){
+      const f=selectedFile,ext=(f.name.split(".").pop()||"file").replace(/[^a-zA-Z0-9]/g,"").slice(0,8);
+      const path="attachments/"+me.uid+"/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+      const up=await uploadBytes(storageRef(storage,path),f,{contentType:f.type});
+      attachment={url:await getDownloadURL(up.ref),type:f.type,name:f.name.slice(0,100)};
+    }
+    const parentForReply=replyTo||null;
     const ref=await addDoc(col,{
       uid:me.uid,
       name:isAdmin?"Admin":nama,
       text:text.slice(0,500),
       t:serverTimestamp(),
       admin:isAdmin,
-      parent:replyTo||null,
-      pin:false
+      parent:parentForReply,
+      pin:false,
+      attachment
     });
     lastSend=Date.now();
+    /* Alamat email disimpan terpisah, bukan di dokumen komentar publik. */
+    if(emailValue&&!parentForReply){
+      try{await setDoc(doc(db,"privateEmails",ref.id),{uid:me.uid,email:emailValue,createdAt:serverTimestamp()})}
+      catch(err){console.error("email kontak gagal disimpan",err);toast("Komentar terkirim, tetapi email pemberitahuan gagal disimpan")}
+    }
+    /* Jika admin membalas, kirim email melalui API server yang memverifikasi akun admin. */
+    if(isAdmin&&parentForReply){
+      try{
+        const idToken=await me.getIdToken();
+        const mail=await fetch("/api/reply-email",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({idToken,commentId:parentForReply,reply:text.slice(0,500)})});
+        if(mail.status===404)toast("Balasan terkirim. Pengunjung tidak mencantumkan email");
+        else if(!mail.ok)throw new Error("API email menolak permintaan");
+        else toast("Balasan terkirim dan email pemberitahuan dikirim")
+      }catch(mailError){console.error("email balasan gagal",mailError);toast("Balasan terkirim, tetapi email gagal dikirim")}
+    }
+    selectedFile=null;$("file").value="";$("filehint").textContent="Foto maks. 10 MB · Video maks. 30 MB";$("clearfile").hidden=true;
     if(replyTo)terbuka.add(replyTo);
-    replyTo=null;$("rb").hidden=true;render();
+    replyTo=null;$("rb").hidden=true;$("emailrow").hidden=isAdmin;$("email").value="";render();
     if(!isAdmin)fetch("/api/notify",{
       method:"POST",
       headers:{"content-type":"application/json"},
       body:JSON.stringify({id:ref.id})
     }).catch(()=>{});
-  }catch(x){i.value=text;alert("Gagal terkirim. Kode error: "+((x&&x.code)||(x&&x.message)||"tidak diketahui"));console.error(x)}
+  }catch(x){i.value=text;alert("Gagal terkirim. Periksa koneksi dan aturan Firebase Storage/Firestore. Kode: "+((x&&x.code)||(x&&x.message)||"tidak diketahui"));console.error(x)}
+  finally{kirim.disabled=false;kirim.textContent="Kirim"}
 };
 </script>
 </body>

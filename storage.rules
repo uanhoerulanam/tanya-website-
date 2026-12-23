@@ -1,0 +1,22 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /attachments/{uid}/{fileName} {
+      // Lampiran dapat dilihat pengunjung website.
+      allow read: if true;
+      // Pengunjung hanya dapat membuat file di folder UID miliknya.
+      // Tidak boleh menimpa atau menghapus file yang sudah diunggah.
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && (
+          (request.resource.contentType.matches('image/(jpeg|png|webp)')
+            && request.resource.size <= 10 * 1024 * 1024)
+          ||
+          (request.resource.contentType.matches('video/(mp4|webm)')
+            && request.resource.size <= 30 * 1024 * 1024)
+        );
+      allow update, delete: if request.auth != null
+        && request.auth.token.email == 'akunbebas083826@gmail.com';
+    }
+  }
+}

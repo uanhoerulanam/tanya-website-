@@ -1,0 +1,23 @@
+PETUNJUK PEMASANGAN FITUR BARU
+
+1. Upload semua file ke repository Vercel, termasuk folder api dan file storage.rules.
+2. Firebase Storage:
+   - Pastikan bucket project chat-46bd7 menggunakan nama chat-46bd7.firebasestorage.app.
+   - Jika nama bucket di Firebase Console berbeda, ubah nilai storageBucket pada index.html sesuai nama bucket yang tampil di Firebase Console.
+   - Buka Firebase Console > Storage > Rules, lalu salin isi file storage.rules dan klik Publish.
+3. Mode admin:
+   - Tekan tombol Mode admin di header.
+   - Masuk memakai akun Firebase Authentication dengan email admin yang sudah ditetapkan di kode.
+   - Pastikan akun admin benar-benar terdaftar di Firebase Authentication.
+4. Lampiran:
+   - Pengunjung login anonim otomatis dan dapat mengirim JPG, PNG, WEBP hingga 10 MB serta MP4/WEBM hingga 30 MB.
+   - Aturan Storage membatasi upload ke folder UID masing-masing.
+5. Notifikasi balasan:
+   - Saat halaman website masih terbuka, balasan admin akan memicu notifikasi dalam halaman dan notifikasi browser jika izin sudah diberikan.
+   - Notifikasi ketika browser/website benar-benar ditutup BELUM aktif. Untuk itu perlu Firebase Cloud Messaging (FCM), VAPID key, service worker, penyimpanan token perangkat, dan backend pengiriman push yang aman. Jangan menganggap notifikasi saat halaman tertutup sudah berfungsi.
+
+CATATAN KEAMANAN
+- File storage.rules hanya mengamankan Firebase Storage. Firestore Security Rules tetap harus diaudit dan dipasang terpisah.
+- API Key Firebase di frontend bukan password. Jangan pernah memasukkan password, Telegram Bot Token, atau service account key ke index.html.
+- Pastikan Firebase Authentication Anonymous dan Email/Password diaktifkan.
+- Setelah deploy, uji upload dengan file kecil terlebih dahulu.

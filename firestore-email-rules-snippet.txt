@@ -1,0 +1,21 @@
+PENTING: Tambahkan blok match berikut ke dalam rules Firestore yang SUDAH ADA.
+Jangan mengganti seluruh rules lama dengan potongan ini karena bisa merusak akses komentar.
+
+match /privateEmails/{commentId} {
+  // Pengunjung hanya boleh membuat dokumen email miliknya sendiri.
+  allow create: if request.auth != null
+    && request.resource.data.uid == request.auth.uid
+    && request.resource.data.email is string
+    && request.resource.data.email.size() <= 254
+    && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+
+  // Hanya akun admin terverifikasi yang boleh membaca alamat email.
+  allow read: if request.auth != null
+    && request.auth.token.email == 'akunbebas083836@gmail.com'
+    && request.auth.token.email_verified == true;
+
+  allow update, delete: if false;
+}
+
+Catatan: pastikan tidak ada rule lain yang memberi akses baca publik ke /privateEmails.
+Firestore Rules bersifat gabungan (allow yang cocok mana pun bernilai true), jadi audit semua rule yang ada.
